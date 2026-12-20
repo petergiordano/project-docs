@@ -22,6 +22,7 @@ With no --since/--all/--decision, decisions dated on or after the vision's last_
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -103,18 +104,66 @@ def added_date(root, path):
     return dates[-1] if dates else date.today().isoformat()
 
 
+def added_dates(root, paths, folders):
+    """Trace current names back through one log, keeping the oldest add for each."""
+    dates = dict.fromkeys(paths, date.today().isoformat())
+    if not dates:
+        return dates
+    git = ["git", "-C", str(root)]
+    prefix = ""
+    try:
+        # --relative would hide rename sources above a nested project root.
+        if not (root / ".git").exists():
+            top = subprocess.run([*git, "rev-parse", "--show-prefix"], capture_output=True)
+            if top.returncode:
+                return dates
+            prefix = os.fsdecode(top.stdout).rstrip("\n")
+        # Limit the history to these folders, but show whole diffs so moves into
+        # them appear as renames instead of adds. Keep both parents of merges.
+        log = subprocess.run([*git, "log", "--full-history", "--full-diff", "--no-relative",
+                              "-M", "--diff-filter=AR", "--format=%x01%as", "--name-status",
+                              "-z", "--", *folders], capture_output=True)
+    except FileNotFoundError:
+        return dates
+
+    tracked = {prefix + path: [path] for path in dates}
+    inside = tuple(prefix + folder + "/" for folder in folders)
+    outside = set()
+    fields = iter(os.fsdecode(log.stdout).split("\0"))
+    for field in fields:
+        status = field.lstrip("\n")
+        if status.startswith("\x01"):
+            day = status[1:]
+        elif status == "A":
+            for path in tracked.get(next(fields), ()):
+                dates[path] = day
+        elif status.startswith("R"):
+            source, target = next(fields), next(fields)
+            current = tracked.pop(target, [])
+            if not current:
+                continue
+            for path in current:
+                dates[path] = day
+            if source.startswith(inside):
+                tracked.setdefault(source, []).extend(current)
+            else:
+                outside.update(current)
+    for path in outside:
+        dates[path] = added_date(root, path)
+    return dates
+
+
 def decisions(root):
+    folders = [folder for folder in DECISION_DIRS if (root / folder).is_dir()]
+    paths = {str(path.relative_to(root)): path
+             for folder in folders for path in sorted((root / folder).glob("*.md"))
+             if path.name.lower() not in ("readme.md", "index.md", "template.md")}
+    dates = added_dates(root, paths, folders)
     found = []
-    for folder in DECISION_DIRS:
-        base = root / folder
-        if base.is_dir():
-            for path in sorted(base.glob("*.md")):
-                if path.name.lower() in ("readme.md", "index.md", "template.md"):
-                    continue
-                rel = path.relative_to(root)
-                title = next((l[2:].strip() for l in path.read_text(errors="replace").splitlines()
-                              if l.startswith("# ")), path.stem)
-                found.append({"path": str(rel), "title": title, "added": added_date(root, rel)})
+    for rel, path in paths.items():
+        title = next((l[2:].strip() for l in path.read_text(errors="replace").splitlines()
+                      if l.startswith("# ")), path.stem)
+        found.append({"path": rel, "title": title, "added": dates[rel]})
     return found
 
 

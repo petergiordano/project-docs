@@ -147,8 +147,8 @@ def resolve(path, root):
     return path if path.is_absolute() else root / path
 
 
-def git(repo, *args):
-    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, timeout=5)
+def git(repo, *args, stdin=None):
+    return subprocess.run(["git", "-C", str(repo), *args], input=stdin, capture_output=True, text=True, timeout=5)
 
 
 def default_branch(repo):
@@ -161,7 +161,54 @@ def default_branch(repo):
     return "HEAD"
 
 
-def check_fact(fact, mode, root, offline):
+class CommitChecks:
+    """Batch ref lookups and share branch names for one roadmap run."""
+
+    def __init__(self, root, facts):
+        self.refs = {}
+        self.present = set()
+        self.branches = {}
+        grouped = {}
+        for fact in facts:
+            kind, _, value = fact.partition(":")
+            if kind.strip().lower() != "commit":
+                continue
+            repo_text, sep, ref = value.strip().rpartition("@")
+            if sep and repo_text and ref:
+                repo = resolve(repo_text, root)
+                # Preserve Git's failure for paths such as missing/.. even if
+                # normalizing them would produce a valid repository.
+                try:
+                    key = repo.resolve(strict=True)
+                except (OSError, RuntimeError):
+                    key = repo
+                self.refs[fact] = (repo, key, ref)
+                grouped.setdefault(key, {})[ref] = None
+
+        for key, refs in grouped.items():
+            queries = "".join(f"{ref}^{{commit}}\n" for ref in refs)
+            result = git(key, "cat-file", "--batch-check", stdin=queries)
+            # Git replies in input order, including one "missing" line per failed peel.
+            for ref, line in zip(refs, result.stdout.splitlines()):
+                if re.fullmatch(r"[0-9a-f]+ commit [0-9]+", line):
+                    self.present.add((key, ref))
+
+    def check(self, fact, mode):
+        if fact not in self.refs:
+            return None, f"commit fact needs 'repo@ref': {fact}"
+        repo, key, ref = self.refs[fact]
+        if (key, ref) not in self.present:
+            return False, f"{ref} is not in {repo}"
+        if mode == "started":
+            return True, f"{ref} exists in {repo}"
+        if key not in self.branches:
+            self.branches[key] = default_branch(key)
+        branch = self.branches[key]
+        merged = git(key, "merge-base", "--is-ancestor", ref, branch).returncode == 0
+        return merged, f"{ref} {'is' if merged else 'is not'} on {branch} in {repo}"
+
+
+def check_fact(fact, mode, root, offline, checks=None):
     """Return (True | False | None, note). None means the fact could not be checked."""
     kind, _, value = fact.partition(":")
     kind, value = kind.strip().lower(), value.strip()
@@ -178,17 +225,9 @@ def check_fact(fact, mode, root, offline):
         found = needle.strip() in path.read_text(encoding="utf-8", errors="replace")
         return found, f"{path} {'holds' if found else 'lacks'} {needle.strip()!r}"
     if kind == "commit":
-        repo_text, sep, ref = value.rpartition("@")
-        if not sep or not repo_text or not ref:
-            return None, f"commit fact needs 'repo@ref': {fact}"
-        repo = resolve(repo_text, root)
-        if git(repo, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}").returncode != 0:
-            return False, f"{ref} is not in {repo}"
-        if mode == "started":
-            return True, f"{ref} exists in {repo}"
-        branch = default_branch(repo)
-        merged = git(repo, "merge-base", "--is-ancestor", ref, branch).returncode == 0
-        return merged, f"{ref} {'is' if merged else 'is not'} on {branch} in {repo}"
+        if checks is None:
+            checks = CommitChecks(root, [fact])
+        return checks.check(fact, mode)
     if kind == "pr":
         match = re.fullmatch(r"([\w.-]+/[\w.-]+)#([0-9]+)", value)
         if not match:
@@ -217,11 +256,11 @@ def check_fact(fact, mode, root, offline):
     return None, f"unknown fact kind {kind!r}: {fact}"
 
 
-def judge(item, root, offline):
+def judge(item, root, offline, checks=None):
     """Return a list of (label, message) findings for one item."""
-    done_results = [check_fact(f, "done", root, offline) for f in item.done_when]
-    start_results = [check_fact(f, "started", root, offline) for f in item.started_when]
-    move_results = [check_fact(f, "started", root, offline) for f in item.moves_when]
+    done_results = [check_fact(f, "done", root, offline, checks) for f in item.done_when]
+    start_results = [check_fact(f, "started", root, offline, checks) for f in item.started_when]
+    move_results = [check_fact(f, "started", root, offline, checks) for f in item.moves_when]
     findings = []
     for result, note in done_results + start_results + move_results:
         if result is None:
@@ -353,8 +392,10 @@ def _align_module():
 def run(root, kit, today, stale_days, offline, skip_page, commits=None, parsed=None):
     updated, items = parsed or read_roadmap((root / ROADMAP).read_text(encoding="utf-8"))
     findings = [] if skip_page else page_findings(root, kit)
+    checks = CommitChecks(root, (fact for item in items
+                                 for fact in item.done_when + item.started_when + item.moves_when))
     for item in items:
-        item_findings = judge(item, root, offline)
+        item_findings = judge(item, root, offline, checks)
         findings += item_findings
         has_facts = item.done_when or item.started_when or item.moves_when
         last = item.checked or updated
