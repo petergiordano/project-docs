@@ -140,6 +140,7 @@ def inline_markdown(text: str) -> str:
     escaped = html.escape(text)
     escaped = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", escaped)
     escaped = re.sub(r"(?<!\*)\*([^*]+)\*(?!\*)", r"<em>\1</em>", escaped)
+    escaped = re.sub(r"(?<![\w])_(?=\S)([^_]+?)(?<=\S)_(?![\w])", r"<em>\1</em>", escaped)
     for key, value in placeholders.items():
         escaped = escaped.replace(html.escape(key), value)
     return escaped
