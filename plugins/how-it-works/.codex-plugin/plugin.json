@@ -1,0 +1,29 @@
+{
+  "name": "how-it-works",
+  "version": "0.1.0",
+  "description": "Write HOW_IT_WORKS.md, a short architecture explainer for any repo, and render it as an HTML manual (USER-MANUAL.html).",
+  "author": {
+    "name": "Peter Giordano"
+  },
+  "license": "MIT",
+  "keywords": [
+    "documentation",
+    "architecture",
+    "onboarding"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "How It Works",
+    "shortDescription": "A HOW_IT_WORKS.md and HTML manual for a repo",
+    "longDescription": "Write HOW_IT_WORKS.md, a short architecture explainer for any repo, and render it as an HTML manual (USER-MANUAL.html).",
+    "developerName": "Peter Giordano",
+    "category": "Productivity",
+    "capabilities": [
+      "Interactive",
+      "Write"
+    ],
+    "defaultPrompt": [
+      "Generate a HOW_IT_WORKS.md for this repo"
+    ]
+  }
+}

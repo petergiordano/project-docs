@@ -1,0 +1,14 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {"hooks": [
+        {"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/skills/how-it-works/assets/hooks/hiw_hook.py\" session-start"}
+      ]}
+    ],
+    "PostToolUse": [
+      {"matcher": "Write|Edit|MultiEdit", "hooks": [
+        {"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/skills/how-it-works/assets/hooks/hiw_hook.py\" post-write"}
+      ]}
+    ]
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "name": "vision-and-principles",
+  "version": "0.1.0",
+  "description": "Harvest a repo's decision records into VISION_AND_PRINCIPLES.md, confirm each principle with you, and flag when new decisions leave it behind.",
+  "author": {
+    "name": "Peter Giordano"
+  },
+  "license": "MIT",
+  "keywords": [
+    "principles",
+    "vision",
+    "decisions",
+    "adr"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Vision and Principles",
+    "shortDescription": "A VISION_AND_PRINCIPLES.md from a repo's decisions",
+    "longDescription": "Harvest a repo's decision records into VISION_AND_PRINCIPLES.md, confirm each principle with you, and flag when new decisions leave it behind.",
+    "developerName": "Peter Giordano",
+    "category": "Productivity",
+    "capabilities": [
+      "Interactive",
+      "Write"
+    ],
+    "defaultPrompt": [
+      "Draft a VISION_AND_PRINCIPLES.md from this repo's decisions"
+    ]
+  }
+}

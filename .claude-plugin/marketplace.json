@@ -1,0 +1,26 @@
+{
+  "name": "project-docs",
+  "owner": {
+    "name": "Peter Giordano"
+  },
+  "plugins": [
+    {
+      "name": "how-it-works",
+      "source": "./plugins/how-it-works",
+      "description": "Write HOW_IT_WORKS.md, a short architecture explainer for any repo, and render it as an HTML manual (USER-MANUAL.html).",
+      "version": "0.1.0"
+    },
+    {
+      "name": "roadmap",
+      "source": "./plugins/roadmap",
+      "description": "Build docs/roadmap.html from .planning/ROADMAP.md and check every item's status against evidence in the repo: a merged PR, a commit, a file.",
+      "version": "0.1.0"
+    },
+    {
+      "name": "vision-and-principles",
+      "source": "./plugins/vision-and-principles",
+      "description": "Harvest a repo's decision records into VISION_AND_PRINCIPLES.md, confirm each principle with you, and flag when new decisions leave it behind.",
+      "version": "0.1.0"
+    }
+  ]
+}

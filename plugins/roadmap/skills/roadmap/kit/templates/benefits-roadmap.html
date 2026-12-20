@@ -1,0 +1,165 @@
+<!doctype html>
+<!--
+  Edit .planning/ROADMAP.md and run python3 method/tools/roadmap-page.py.
+  See method/templates/benefits-roadmap.md for fields and publishing.
+  The renderer escapes each value and repeats each #section for its rows.
+  Lineage: the owner's brand system and the shared web-UI guidelines.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{{project}} Roadmap</title>
+<meta name="claude:search" content="{{search}}">
+<!-- #artifact --><meta name="roadmap-artifact" content="{{slug}}"><!-- /artifact -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&amp;family=IBM+Plex+Sans:wght@400;500;600;700&amp;display=swap">
+<style>
+/* Status colors apply to marks, dots and tag text. */
+:root{
+  --bg:#f5f7f8; --surface:#ffffff; --fg:#14202a; --muted:#5b6b78; --line:#d5dde3;
+  --done:#1c7e53; --now:#9b630b; --next:#627280; --accent:#0f6e8c;
+  --display:"Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --body:"IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0e161c; --surface:#16222b; --fg:#e6edf2; --muted:#93a4b1; --line:#2a3a46;
+  --done:#3cc48a; --now:#f0a83a; --next:#7b8c9a; --accent:#4cb8da;
+  color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0e161c; --surface:#16222b; --fg:#e6edf2; --muted:#93a4b1; --line:#2a3a46;
+  --done:#3cc48a; --now:#f0a83a; --next:#7b8c9a; --accent:#4cb8da;
+  color-scheme:dark}
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;overflow-wrap:anywhere;background:var(--bg);color:var(--fg);font-family:var(--body);font-size:16px;line-height:1.5}
+.wrap{max-width:720px;margin:0 auto;padding-block:40px 56px;
+  padding-left:max(16px, env(safe-area-inset-left, 0px));padding-right:max(16px, env(safe-area-inset-right, 0px))}
+h1{font-family:var(--display);font-size:2rem;line-height:1.15;margin:0 0 8px;text-wrap:balance;overflow-wrap:anywhere}
+.lede{color:var(--muted);margin:0 0 20px;max-width:60ch}
+.tally{display:flex;gap:16px;flex-wrap:wrap;margin:0 0 32px;font-size:.9rem}
+.tally span{display:flex;align-items:center;gap:6px}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block}
+.dot.done{background:var(--done)} .dot.now{background:var(--now)} .dot.next{background:var(--next)}
+.dot.paused{background:transparent;border:2px solid var(--next)}
+.trail{list-style:none;margin:0;padding:0;position:relative}
+.trail::before{content:"";position:absolute;left:15px;top:8px;bottom:8px;width:2px;background:var(--line)}
+.step{position:relative;display:grid;grid-template-columns:32px 1fr;gap:16px;padding-bottom:22px}
+.mark{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--bg);
+  border:2px solid var(--next);font-weight:700;font-size:15px;color:var(--bg);z-index:1}
+.done .mark{background:var(--done);border-color:var(--done)}
+.now .mark{border-color:var(--now);border-width:3px}
+.now .mark::after{content:"";width:10px;height:10px;border-radius:50%;background:var(--now)}
+.body{min-width:0;padding-top:3px}
+.benefit{font-family:var(--display);font-weight:500;font-size:1.15rem;line-height:1.3;margin:0;text-wrap:balance;overflow-wrap:anywhere}
+.next .benefit{color:var(--muted)}
+.why{margin:4px 0 0;color:var(--muted);font-size:.95rem;max-width:60ch}
+.tag{display:inline-block;margin-top:6px;font-size:.75rem;letter-spacing:.06em;text-transform:uppercase;font-weight:600}
+.done .tag{color:var(--done)} .now .tag{color:var(--now)} .next .tag{color:var(--next)}
+.paused .mark{border-style:dashed;border-color:var(--next)} .paused .tag{color:var(--next)}
+.plan{margin:4px 0 0;font-size:.85rem;color:var(--muted)}
+/* Try is the owner's one-minute step; an untried done item's tag turns amber to ask for it. */
+.try{margin:4px 0 0;font-size:.9rem;color:var(--muted)}
+.done.untried .tag{color:var(--now)}
+.plan a{color:var(--accent)}
+.payoff{margin-top:12px;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:18px 20px}
+.payoff h2{font-family:var(--display);font-size:1.2rem;margin:0 0 4px}
+.payoff p{margin:0;color:var(--muted)}
+.nick{font-family:var(--display);font-weight:700;font-size:.8rem;letter-spacing:.06em;text-transform:uppercase;color:var(--accent);margin:0 0 2px}
+.feeds{color:var(--muted);font-weight:500;letter-spacing:.04em}
+.section-label{font-size:.75rem;letter-spacing:.08em;text-transform:uppercase;font-weight:600;color:var(--muted);margin:0 0 12px}
+.trail-label{margin-top:4px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px;margin:0 0 36px;padding:0;list-style:none}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px;min-width:0;display:flex;flex-direction:column;gap:6px}
+.card .nick{display:flex;align-items:center;gap:8px}
+.pulse{width:10px;height:10px;border-radius:50%;background:var(--done);box-shadow:0 0 0 3px color-mix(in srgb,var(--done) 25%,transparent);flex:none}
+.card .benefit{font-size:1rem}
+.card details{display:flex;flex-direction:column;gap:6px}
+.card summary{list-style:none;cursor:pointer;display:flex;flex-direction:column;gap:6px;position:relative;padding-right:22px;border-radius:6px}
+.card summary::-webkit-details-marker{display:none}
+.card summary::after{content:"";position:absolute;right:2px;top:4px;width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);transition:transform .15s}
+.card details[open] summary::after{transform:rotate(-135deg);top:8px}
+.card summary:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+.feeders{margin:8px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px;font-size:.85rem;color:var(--muted)}
+.feeders b{color:var(--fg);font-weight:600}
+@media (prefers-reduced-motion: reduce){.card summary::after{transition:none}}
+.stamp{margin-top:24px;font-size:.8rem;color:var(--muted)}
+.queue{margin:0 0 36px}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <h1>{{project}}</h1>
+  <!-- #queue -->
+  <p class="section-label">Queued by you</p>
+  <ol class="trail queue" role="list">
+    <!-- #items -->
+    <li class="step {{state}}{{flag}}">
+      <div class="mark" aria-hidden="true">{{mark}}</div>
+      <div class="body">
+        <p class="nick">{{nickname}}</p>
+        <p class="benefit">{{benefit}}</p><!-- #try --><p class="try">Try · {{step}}</p><!-- /try -->
+        <p class="why">{{status}}</p>
+        <span class="tag">{{tag}}</span>
+      </div>
+    </li>
+    <!-- /items -->
+  </ol>
+  <!-- /queue -->
+  <!-- #with_cards -->
+  <p class="lede">The cards are this project&rsquo;s standing jobs, always on; open one to see what feeds it. Below them, the projects that feed those jobs: green works today, amber lands next, grey is coming after.</p>
+  <p class="section-label">Always on</p>
+  <ul class="cards">
+    <!-- #cards -->
+    <li class="card">
+      <details>
+        <summary>
+          <span class="nick"><span class="pulse" aria-hidden="true"></span>{{nickname}}</span>
+          <span class="benefit">{{benefit}}</span>
+        </summary>
+        <ul class="feeders">
+          <!-- #feeders --><li><b>{{name}}</b> · {{status}}</li>
+          <!-- /feeders -->
+        </ul>
+      </details>
+    </li>
+    <!-- /cards -->
+  </ul>
+  <!-- /with_cards -->
+  <!-- #without_cards -->
+  <p class="lede">What you get as each piece lands. Green works today, amber lands next, grey is coming after.</p>
+  <!-- /without_cards -->
+
+  <p class="section-label trail-label">Projects</p>
+  <div class="tally">
+    <span><i class="dot done" aria-hidden="true"></i>{{done}} working</span>
+    <span><i class="dot now" aria-hidden="true"></i>{{now}} in progress</span>
+    <span><i class="dot next" aria-hidden="true"></i>{{next}} coming</span>
+    <!-- #paused_tally --><span><i class="dot paused" aria-hidden="true"></i>{{paused}} paused</span><!-- /paused_tally -->
+  </div>
+
+  <ol class="trail" role="list">
+    <!-- #steps -->
+    <li class="step {{state}}{{flag}}">
+      <div class="mark" aria-hidden="true">{{mark}}</div>
+      <div class="body">
+        <p class="nick">{{nickname}}</p>
+        <p class="benefit">{{benefit}}</p><!-- #try --><p class="try">Try · {{step}}</p><!-- /try -->
+        <p class="why">{{status}}</p>
+        <span class="tag">{{tag}}<!-- #feeds --> <span class="feeds">· feeds {{names}}</span><!-- /feeds --></span>
+        <!-- #link --><p class="plan">Plan · <a href="{{href}}">{{path}}</a></p><!-- /link -->
+        <!-- #plain --><p class="plan">Plan · {{path}}</p><!-- /plain -->
+      </div>
+    </li>
+    <!-- /steps -->
+  </ol>
+
+  <div class="payoff">
+    <h2>Where this ends up</h2>
+    <p>{{payoff}}</p>
+  </div>
+  <p class="stamp">Updated {{updated}}</p>
+</main>
+</body>
+</html>

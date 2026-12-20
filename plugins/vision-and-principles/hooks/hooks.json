@@ -1,0 +1,9 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {"hooks": [
+        {"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/skills/vision-and-principles/scripts/vision_stale.py\" --hook"}
+      ]}
+    ]
+  }
+}

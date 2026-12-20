@@ -1,0 +1,14 @@
+{
+  "name": "roadmap",
+  "version": "0.1.0",
+  "description": "Build docs/roadmap.html from .planning/ROADMAP.md and check every item's status against evidence in the repo: a merged PR, a commit, a file.",
+  "author": {
+    "name": "Peter Giordano"
+  },
+  "license": "MIT",
+  "keywords": [
+    "roadmap",
+    "planning",
+    "status"
+  ]
+}

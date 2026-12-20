@@ -1,0 +1,1163 @@
+<!doctype html>
+<!--
+Manual template slot contract
+
+Renderer fills {{...}} tokens from HOW_IT_WORKS.md and optional project surfaces.
+Unfilled or blank optional slots are removed at runtime, including matching nav items.
+
+Required slots:
+- {{project_name}}, {{manual_title}}, {{manual_summary}}, {{generated_at}}
+
+Conditional section slots:
+- {{in_plain_terms_html}}, {{what_this_project_does_html}}, {{how_its_organized_html}}
+- {{how_it_runs_html}}, {{today_html}}, {{the_core_flow_html}}, {{key_concepts_patterns_html}}
+- {{how_to_work_on_it_html}}, {{what_to_know_before_changing_things_html}}
+- {{registry_html}}, {{assumptions_html}}, {{configurables_html}}, {{update_protocol_html}}, {{toolchain_html}}
+
+Catch-all slots (any other ## section, in document order, so none is dropped):
+- {{other_sections_nav}}, {{other_sections_html}}
+
+Optional surface slots:
+- {{wiring_map_html}}, {{features_html}}
+
+Conventions:
+- Every section uses data-section="<id>" and contains one .slot-content node.
+- If .slot-content is empty or still contains only {{slot}} text, the section is removed.
+- Nav items use data-nav-for="<id>"; removed sections remove their nav items.
+- Code blocks should be emitted as <pre><code>...</code></pre>; copy buttons are added by JS.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{manual_title}}</title>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;700&family=Instrument+Sans:wght@400;600&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      /* Open, light palette: azure lead, an azure tint band, no dark surfaces. */
+      --canvas: #F7F9FC;
+      --surface-1: #FFFFFF;
+      --surface-2: #E8F2FF;
+      --text: #4A5866;
+      --text-strong: #16202B;
+      --muted: #3B4A58;
+      --muted-2: #5B6B7A;
+      --border: #E2E8F0;
+      --border-strong: #D6DFEA;
+      --accent: #1F8EFF;
+      --accent-strong: #0C6FD1;
+      --accent-ink: #0C6FD1;
+      --positive: #0A6B4E;
+      --positive-tint: #E4F6EE;
+      --radius: 6px;
+      --sidebar: 280px;
+      --content: 800px;
+      --gutter: 32px;
+      color-scheme: light;
+    }
+
+    * { box-sizing: border-box; }
+
+    html {
+      scroll-behavior: smooth;
+      scroll-padding-top: 24px;
+      background: var(--canvas);
+    }
+
+    body {
+      margin: 0;
+      background: var(--canvas);
+      color: var(--text);
+      font-family: "Instrument Sans", sans-serif;
+      font-size: 16px;
+      line-height: 1.6;
+      text-rendering: optimizeLegibility;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a { color: inherit; }
+
+    em { font-style: normal; font-weight: 600; }
+
+    button,
+    input {
+      font: inherit;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .skip-link {
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      z-index: 1000;
+      transform: translateY(-160%);
+      background: var(--accent-strong);
+      color: #fff;
+      padding: 8px 12px;
+      border-radius: var(--radius);
+      font-family: "JetBrains Mono", monospace;
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      text-decoration: none;
+    }
+
+    .skip-link:focus { transform: translateY(0); }
+
+    .mobile-bar {
+      display: none;
+      position: sticky;
+      top: 0;
+      z-index: 80;
+      min-height: 56px;
+      background: var(--surface-1);
+      padding: 8px 16px;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .hamburger {
+      width: 40px;
+      height: 40px;
+      border: 0;
+      border-radius: var(--radius);
+      background: var(--accent-strong);
+      color: #fff;
+      display: inline-grid;
+      place-items: center;
+      cursor: pointer;
+    }
+
+    .hamburger-lines,
+    .hamburger-lines::before,
+    .hamburger-lines::after {
+      display: block;
+      width: 18px;
+      height: 2px;
+      background: currentColor;
+      content: "";
+    }
+
+    .hamburger-lines::before { transform: translateY(-6px); }
+    .hamburger-lines::after { transform: translateY(4px); }
+
+    .mobile-title {
+      font-family: "Space Grotesk", sans-serif;
+      font-size: 20px;
+      line-height: 1.2;
+      font-weight: 700;
+      color: var(--text-strong);
+      max-width: calc(100vw - 88px);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .layout {
+      min-height: 100vh;
+      display: block;
+    }
+
+    .sidebar {
+      position: fixed;
+      inset: 0 auto 0 0;
+      z-index: 60;
+      width: var(--sidebar);
+      height: 100vh;
+      background: var(--surface-1);
+      display: flex;
+      flex-direction: column;
+      border-right: 4px solid var(--accent);
+    }
+
+    .sidebar-inner {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .brand {
+      padding: 40px 32px 24px;
+    }
+
+    .brand-name {
+      margin: 0;
+      color: var(--text-strong);
+      font-family: "Space Grotesk", sans-serif;
+      font-size: 32px;
+      line-height: 1.2;
+      font-weight: 700;
+      overflow-wrap: anywhere;
+    }
+
+    .brand-meta {
+      margin-top: 4px;
+      color: var(--muted);
+      font-family: "JetBrains Mono", monospace;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+
+    .nav {
+      flex: 1 1 auto;
+      overflow-y: auto;
+      padding: 12px 16px 20px;
+      scrollbar-width: none;
+    }
+
+    .nav::-webkit-scrollbar { display: none; }
+
+    .nav-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      gap: 4px;
+    }
+
+    .nav-link {
+      position: relative;
+      display: block;
+      padding: 8px 12px 8px 20px;
+      border-radius: var(--radius);
+      color: var(--muted);
+      text-decoration: none;
+      font-weight: 400;
+      line-height: 1.3;
+    }
+
+    .nav-link::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 6px;
+      bottom: 6px;
+      width: 4px;
+      background: transparent;
+      border-radius: var(--radius);
+    }
+
+    .nav-link:hover,
+    .nav-link:focus-visible {
+      background: var(--surface-2);
+      color: var(--text-strong);
+    }
+
+    .nav-link.active {
+      color: var(--text-strong);
+      font-weight: 600;
+    }
+
+    .nav-link.active::before { background: var(--accent); }
+
+    .search-wrap {
+      flex: 0 0 auto;
+      padding: 20px 32px 32px;
+      background: var(--surface-1);
+    }
+
+    .search-label {
+      display: block;
+      margin-bottom: 8px;
+      color: var(--muted);
+      font-family: "JetBrains Mono", monospace;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+
+    .search-input {
+      width: 100%;
+      border: 0;
+      border-bottom: 1px solid var(--border-strong);
+      border-radius: 0;
+      background: transparent;
+      color: var(--text);
+      padding: 8px 0;
+    }
+
+    .search-input:focus {
+      outline: 0;
+      border-bottom: 2px solid var(--accent);
+    }
+
+    .search-count {
+      min-height: 18px;
+      margin-top: 8px;
+      color: var(--muted);
+      font-family: "JetBrains Mono", monospace;
+      font-size: 12px;
+    }
+
+    .backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: rgba(22, 32, 43, 0.38);
+    }
+
+    .main {
+      min-height: 100vh;
+      margin-left: var(--sidebar);
+      padding-bottom: 80px;
+    }
+
+    .content-shell {
+      max-width: var(--content);
+      margin: 0 auto;
+      padding: 0 var(--gutter);
+    }
+
+    .hero {
+      padding-top: 96px;
+      padding-bottom: 64px;
+    }
+
+    .hero-frame {
+      position: relative;
+      padding-left: 24px;
+    }
+
+    .hero-frame::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 8px;
+      background: var(--accent);
+      border-radius: var(--radius);
+    }
+
+    .hero h1 {
+      margin: 0 0 28px;
+      color: var(--text-strong);
+      font-family: "Space Grotesk", sans-serif;
+      font-size: 48px;
+      line-height: 1.1;
+      font-weight: 700;
+      letter-spacing: 0;
+      overflow-wrap: anywhere;
+    }
+
+    .hero-summary {
+      max-width: 680px;
+      margin: 0;
+      color: var(--muted);
+      font-size: 18px;
+      line-height: 1.6;
+      font-style: normal;
+    }
+
+    .manual-section {
+      margin-bottom: 64px;
+      scroll-margin-top: 24px;
+    }
+
+    .section-header {
+      position: sticky;
+      top: 16px;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 24px;
+      padding: 12px 0 14px;
+      background: rgba(247, 249, 252, 0.88);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 2px solid var(--accent);
+    }
+
+    .section-title {
+      margin: 0;
+      color: var(--text-strong);
+      font-family: "Space Grotesk", sans-serif;
+      font-size: 32px;
+      line-height: 1.2;
+      font-weight: 700;
+      letter-spacing: 0;
+    }
+
+    .collapse-button {
+      flex: 0 0 auto;
+      width: 36px;
+      height: 36px;
+      border: 0;
+      border-radius: var(--radius);
+      background: var(--surface-1);
+      color: var(--text-strong);
+      cursor: pointer;
+      display: inline-grid;
+      place-items: center;
+    }
+
+    .collapse-button::before {
+      content: "";
+      width: 10px;
+      height: 10px;
+      border-right: 2px solid currentColor;
+      border-bottom: 2px solid currentColor;
+      transform: rotate(45deg) translateY(-2px);
+      transition: transform 160ms ease;
+    }
+
+    .manual-section.collapsed .collapse-button::before {
+      transform: rotate(-45deg) translate(-1px, -1px);
+    }
+
+    .manual-section.collapsed .section-body { display: none; }
+
+    .section-body {
+      color: var(--text);
+    }
+
+    .section-body > :first-child { margin-top: 0; }
+    .section-body > :last-child { margin-bottom: 0; }
+
+    .section-body p { margin: 0 0 18px; }
+
+    .section-body h3,
+    .section-body h4 {
+      margin: 32px 0 12px;
+      color: var(--text-strong);
+      font-family: "Space Grotesk", sans-serif;
+      font-size: 24px;
+      line-height: 1.3;
+      font-weight: 700;
+      letter-spacing: 0;
+    }
+
+    .section-body ul,
+    .section-body ol {
+      margin: 16px 0 24px;
+      padding-left: 24px;
+    }
+
+    .section-body li { margin-bottom: 10px; }
+
+    .section-body a {
+      color: var(--accent-ink);
+      text-decoration-thickness: 2px;
+      text-underline-offset: 3px;
+    }
+
+    .section-body blockquote {
+      margin: 24px 0;
+      padding: 16px 20px;
+      background: var(--surface-1);
+      border-left: 4px solid var(--accent);
+      border-radius: var(--radius);
+      color: var(--muted);
+    }
+
+    .section-body hr {
+      height: 4px;
+      border: 0;
+      background: var(--accent);
+      margin: 32px 0;
+    }
+
+    .section-body table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 16px 0 24px;
+      font-size: 14px;
+    }
+
+    /* NOTE: thead is intentionally NOT position:sticky. Sticky thead +
+       border-collapse:collapse causes the header to paint over the first
+       body row. These reference tables are short, so a sticky header adds
+       little value and isn't worth that bug. */
+    .section-body thead th {
+      background: var(--canvas);
+      color: var(--text-strong);
+      font-family: "JetBrains Mono", monospace;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      line-height: 1;
+      text-align: left;
+      text-transform: uppercase;
+      padding: 16px;
+      border-bottom: 2px solid var(--accent);
+    }
+
+    .section-body tbody tr:nth-child(odd) { background: var(--surface-1); }
+    .section-body tbody tr:hover { background: var(--surface-2); }
+
+    .section-body td {
+      padding: 16px;
+      vertical-align: top;
+    }
+
+    .table-scroll {
+      overflow-x: auto;
+      margin: 16px 0 24px;
+    }
+
+    .status,
+    .section-body td:nth-child(3) {
+      font-family: "JetBrains Mono", monospace;
+    }
+
+    /* Pill box styling applies to the .status span only (added by JS).
+       It must NOT target the td[data-status] cell — making a table cell
+       display:inline-block breaks it out of the row layout. */
+    .status {
+      display: inline-block;
+      min-width: 64px;
+      padding: 5px 8px;
+      border-radius: var(--radius);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      line-height: 1;
+      text-align: center;
+      text-transform: uppercase;
+    }
+
+    .status.active { background: var(--positive-tint); color: var(--positive); }
+    .status.pending { background: var(--surface-1); color: var(--accent-ink); box-shadow: inset 0 0 0 1px var(--accent); }
+    .status.stub { background: var(--border); color: var(--muted); }
+    .status.deprecated { background: var(--canvas); color: var(--muted-2); box-shadow: inset 0 0 0 1px var(--border-strong); }
+
+    /* No-JS fallback: keep the raw status cell legible without breaking
+       table layout (no inline-block). */
+    .section-body td[data-status] { font-weight: 600; text-transform: uppercase; }
+
+    .code-shell {
+      position: relative;
+      margin: 20px 0;
+      background: var(--surface-1);
+      color: var(--text-strong);
+      border: 1px solid var(--border);
+      border-top: 4px solid var(--accent);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+
+    .copy-button {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      border: 0;
+      border-radius: var(--radius);
+      background: var(--accent-strong);
+      color: #fff;
+      padding: 8px 10px;
+      cursor: pointer;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+
+    pre {
+      margin: 0;
+      overflow-x: auto;
+      padding: 52px 24px 24px;
+      background: var(--surface-1);
+      color: var(--text-strong);
+      border-radius: var(--radius);
+      font-family: "JetBrains Mono", monospace;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    code {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 0.92em;
+    }
+
+    :not(pre) > code {
+      background: var(--surface-2);
+      color: var(--text-strong);
+      padding: 2px 5px;
+      border-radius: var(--radius);
+    }
+
+    mark.search-hit {
+      background: #F1C232;
+      color: var(--text-strong);
+      border-radius: var(--radius);
+      padding: 0 2px;
+    }
+
+    .searching .manual-section.no-match {
+      opacity: 0.28;
+    }
+
+    .flow-steps {
+      list-style: none;
+      padding-left: 0;
+      counter-reset: flow;
+    }
+
+    .flow-steps li {
+      position: relative;
+      margin: 0 0 24px;
+      padding-left: 64px;
+      min-height: 48px;
+      counter-increment: flow;
+    }
+
+    .flow-steps li::before {
+      content: counter(flow);
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 48px;
+      height: 48px;
+      display: grid;
+      place-items: center;
+      background: var(--accent-strong);
+      color: #fff;
+      border-radius: var(--radius);
+      font-family: "Space Grotesk", sans-serif;
+      font-size: 24px;
+      line-height: 1;
+      font-weight: 700;
+    }
+
+    .manual-footer {
+      margin-left: var(--sidebar);
+      background: var(--surface-1);
+      padding: 32px var(--gutter);
+      color: var(--muted);
+      font-family: "JetBrains Mono", monospace;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .footer-inner {
+      max-width: var(--content);
+      margin: 0 auto;
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    [hidden] { display: none !important; }
+
+    @media (max-width: 767px) {
+      html { scroll-padding-top: 68px; }
+
+      .mobile-bar { display: flex; }
+
+      .sidebar {
+        transform: translateX(-100%);
+        transition: transform 180ms ease;
+        box-shadow: 0 24px 48px rgba(22,32,43,0.06);
+      }
+
+      body.drawer-open .sidebar { transform: translateX(0); }
+      body.drawer-open .backdrop { display: block; }
+
+      .main,
+      .manual-footer {
+        margin-left: 0;
+      }
+
+      .content-shell {
+        padding-left: 20px;
+        padding-right: 20px;
+      }
+
+      .hero {
+        padding-top: 40px;
+        padding-bottom: 48px;
+      }
+
+      .hero h1 {
+        font-size: 36px;
+        line-height: 1.12;
+      }
+
+      .hero-summary {
+        font-size: 16px;
+      }
+
+      .manual-section {
+        margin-bottom: 48px;
+      }
+
+      .section-header {
+        top: 56px;
+        margin-left: -20px;
+        margin-right: -20px;
+        padding: 10px 20px 12px;
+      }
+
+      .section-title {
+        font-size: 24px;
+      }
+
+      .search-wrap {
+        padding-bottom: 20px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to content</a>
+
+  <header class="mobile-bar" aria-label="Mobile navigation">
+    <button class="hamburger" type="button" data-drawer-toggle aria-controls="manual-sidebar" aria-expanded="false" aria-label="Open navigation">
+      <span class="hamburger-lines" aria-hidden="true"></span>
+    </button>
+    <div class="mobile-title">{{project_name}}</div>
+  </header>
+
+  <div class="backdrop" data-drawer-close></div>
+
+  <aside class="sidebar" id="manual-sidebar" aria-label="Manual navigation">
+    <div class="sidebar-inner">
+      <div class="brand">
+        <p class="brand-name">{{project_name}}</p>
+        <div class="brand-meta">How it works</div>
+      </div>
+      <nav class="nav" aria-label="Sections">
+        <ul class="nav-list">
+          <li><a class="nav-link active" href="#overview" data-nav-for="overview">Overview</a></li>
+          <li><a class="nav-link" href="#in-plain-terms" data-nav-for="in-plain-terms">In Plain Terms</a></li>
+          <li><a class="nav-link" href="#what-this-project-does" data-nav-for="what-this-project-does">What This Project Does</a></li>
+          <li><a class="nav-link" href="#how-its-organized" data-nav-for="how-its-organized">How It's Organized</a></li>
+          <li><a class="nav-link" href="#how-it-runs" data-nav-for="how-it-runs">How It Runs</a></li>
+          <li><a class="nav-link" href="#today" data-nav-for="today">Today</a></li>
+          <li><a class="nav-link" href="#the-core-flow" data-nav-for="the-core-flow">The Core Flow</a></li>
+          <li><a class="nav-link" href="#key-concepts-patterns" data-nav-for="key-concepts-patterns">Key Concepts & Patterns</a></li>
+          <li><a class="nav-link" href="#how-to-work-on-it" data-nav-for="how-to-work-on-it">How to Work on It</a></li>
+          <li><a class="nav-link" href="#what-to-know-before-changing-things" data-nav-for="what-to-know-before-changing-things">What to Know</a></li>
+          <li><a class="nav-link" href="#wiring-map" data-nav-for="wiring-map">Wiring Map</a></li>
+          <li><a class="nav-link" href="#features" data-nav-for="features">Features</a></li>
+          <li><a class="nav-link" href="#registry" data-nav-for="registry">Registry</a></li>
+          <li><a class="nav-link" href="#assumptions" data-nav-for="assumptions">Assumptions</a></li>
+          <li><a class="nav-link" href="#configurables" data-nav-for="configurables">Configurables</a></li>
+          <li><a class="nav-link" href="#update-protocol" data-nav-for="update-protocol">Update Protocol</a></li>
+          <li><a class="nav-link" href="#toolchain" data-nav-for="toolchain">Toolchain</a></li>
+{{other_sections_nav}}
+        </ul>
+      </nav>
+      <div class="search-wrap">
+        <label class="search-label" for="manual-search">Search manual</label>
+        <input class="search-input" id="manual-search" type="search" placeholder="Type to filter" autocomplete="off">
+        <div class="search-count" id="search-count" aria-live="polite"></div>
+      </div>
+    </div>
+  </aside>
+
+  <main class="main" id="main-content">
+    <article>
+      <header class="hero content-shell" id="overview" data-section="overview">
+        <div class="hero-frame">
+          <h1>{{manual_title}}</h1>
+          <p class="hero-summary">{{manual_summary}}</p>
+        </div>
+      </header>
+
+      <section class="manual-section content-shell" id="in-plain-terms" data-section="in-plain-terms">
+        <div class="section-header">
+          <h2 class="section-title">In Plain Terms</h2>
+          <button class="collapse-button" type="button" aria-expanded="true" aria-controls="in-plain-terms-body" aria-label="Collapse In Plain Terms"></button>
+        </div>
+        <div class="section-body slot-content" id="in-plain-terms-body">{{in_plain_terms_html}}</div>
+      </section>
+
+      <section class="manual-section content-shell" id="what-this-project-does" data-section="what-this-project-does">
+        <div class="section-header">
+          <h2 class="section-title">What This Project Does</h2>
+          <button class="collapse-button" type="button" aria-expanded="true" aria-controls="what-this-project-does-body" aria-label="Collapse What This Project Does"></button>
+        </div>
+        <div class="section-body slot-content" id="what-this-project-does-body">{{what_this_project_does_html}}</div>
+      </section>
+
+      <section class="manual-section content-shell" id="how-its-organized" data-section="how-its-organized">
+        <div class="section-header">
+          <h2 class="section-title">How It's Organized</h2>
+          <button class="collapse-button" type="button" aria-expanded="true" aria-controls="how-its-organized-body" aria-label="Collapse How It's Organized"></button>
+        </div>
+        <div class="section-body slot-content" id="how-its-organized-body">{{how_its_organized_html}}</div>
+      </section>
+
+      <section class="manual-section content-shell" id="how-it-runs" data-section="how-it-runs">
+        <div class="section-header">
+          <h2 class="section-title">How It Runs</h2>
+          <button class="collapse-button" type="button" aria-expanded="true" aria-controls="how-it-runs-body" aria-label="Collapse How It Runs"></button>
+        </div>
+        <div class="section-body slot-content" id="how-it-runs-body">{{how_it_runs_html}}</div>
+      </section>
+
+      <section class="manual-section content-shell" id="today" data-section="today">
+        <div class="section-header">
+          <h2 class="section-title">Today</h2>
+          <button class="collapse-button" type="button" aria-expanded="true" aria-controls="today-body" aria-label="Collapse Today"></button>
+        </div>
+        <div class="section-body slot-content" id="today-body">{{today_html}}</div>
+      </section>
+
+      <section class="manual-section content-shell" id="the-core-flow" data-section="the-core-flow">
+        <div class="section-header">
+          <h2 class="section-title">The Core Flow</h2>
+          <button class="collapse-button" type="button" aria-expanded="true" aria-controls="the-core-flow-body" aria-label="Collapse The Core Flow"></button>
+        </div>
+        <div class="section-body slot-content" id="the-core-flow-body">{{the_core_flow_html}}</div>
+      </section>
+
+      <section class="manual-section content-shell" id="key-concepts-patterns" data-section="key-concepts-patterns">
+        <div class="section-header">
+          <h2 class="section-title">Key Concepts & Patterns</h2>
+          <button class="collapse-button" type="button" aria-expanded="true" aria-controls="key-concepts-patterns-body" aria-label="Collapse Key Concepts & Patterns"></button>
+        </div>
+        <div class="section-body slot-content" id="key-concepts-patterns-body">{{key_concepts_patterns_html}}</div>
+      </section>
+
+      <section class="manual-section content-shell" id="how-to-work-on-it" data-section="how-to-work-on-it">
+        <div class="section-header">
+          <h2 class="section-title">How to Work on It</h2>
+          <button class="collapse-button" type="button" aria-expanded="true" aria-controls="how-to-work-on-it-body" aria-label="Collapse How to Work on It"></button>
+        </div>
+        <div class="section-body slot-content" id="how-to-work-on-it-body">{{how_to_work_on_it_html}}</div>
+      </section>
+
+      <section class="manual-section content-shell" id="what-to-know-before-changing-things" data-section="what-to-know-before-changing-things">
+        <div class="section-header">
+          <h2 class="section-title">What to Know Before Changing Things</h2>
+          <button class="collapse-button" type="button" aria-expanded="true" aria-controls="what-to-know-before-changing-things-body" aria-label="Collapse What to Know Before Changing Things"></button>
+        </div>
+        <div class="section-body slot-content" id="what-to-know-before-changing-things-body">{{what_to_know_before_changing_things_html}}</div>
+      </section>
+
+      <section class="manual-section content-shell" id="wiring-map" data-section="wiring-map">
+        <div class="section-header">
+          <h2 class="section-title">Wiring Map</h2>
+          <button class="collapse-button" type="button" aria-expanded="true" aria-controls="wiring-map-body" aria-label="Collapse Wiring Map"></button>
+        </div>
+        <div class="section-body slot-content" id="wiring-map-body">{{wiring_map_html}}</div>
+      </section>
+
+      <section class="manual-section content-shell" id="features" data-section="features">
+        <div class="section-header">
+          <h2 class="section-title">Features</h2>
+          <button class="collapse-button" type="button" aria-expanded="true" aria-controls="features-body" aria-label="Collapse Features"></button>
+        </div>
+        <div class="section-body slot-content" id="features-body">{{features_html}}</div>
+      </section>
+
+      <section class="manual-section content-shell" id="registry" data-section="registry">
+        <div class="section-header">
+          <h2 class="section-title">Registry</h2>
+          <button class="collapse-button" type="button" aria-expanded="true" aria-controls="registry-body" aria-label="Collapse Registry"></button>
+        </div>
+        <div class="section-body slot-content" id="registry-body">{{registry_html}}</div>
+      </section>
+
+      <section class="manual-section content-shell" id="assumptions" data-section="assumptions">
+        <div class="section-header">
+          <h2 class="section-title">Assumptions</h2>
+          <button class="collapse-button" type="button" aria-expanded="true" aria-controls="assumptions-body" aria-label="Collapse Assumptions"></button>
+        </div>
+        <div class="section-body slot-content" id="assumptions-body">{{assumptions_html}}</div>
+      </section>
+
+      <section class="manual-section content-shell" id="configurables" data-section="configurables">
+        <div class="section-header">
+          <h2 class="section-title">Configurables</h2>
+          <button class="collapse-button" type="button" aria-expanded="true" aria-controls="configurables-body" aria-label="Collapse Configurables"></button>
+        </div>
+        <div class="section-body slot-content" id="configurables-body">{{configurables_html}}</div>
+      </section>
+
+      <section class="manual-section content-shell" id="update-protocol" data-section="update-protocol">
+        <div class="section-header">
+          <h2 class="section-title">Update Protocol</h2>
+          <button class="collapse-button" type="button" aria-expanded="true" aria-controls="update-protocol-body" aria-label="Collapse Update Protocol"></button>
+        </div>
+        <div class="section-body slot-content" id="update-protocol-body">{{update_protocol_html}}</div>
+      </section>
+
+      <section class="manual-section content-shell" id="toolchain" data-section="toolchain">
+        <div class="section-header">
+          <h2 class="section-title">Toolchain</h2>
+          <button class="collapse-button" type="button" aria-expanded="true" aria-controls="toolchain-body" aria-label="Collapse Toolchain"></button>
+        </div>
+        <div class="section-body slot-content" id="toolchain-body">{{toolchain_html}}</div>
+      </section>
+{{other_sections_html}}
+    </article>
+  </main>
+
+  <footer class="manual-footer">
+    <div class="footer-inner">
+      <span>{{project_name}} manual</span>
+      <span>Generated {{generated_at}}</span>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      var body = document.body;
+      var drawerToggle = document.querySelector("[data-drawer-toggle]");
+      var drawerClose = document.querySelector("[data-drawer-close]");
+      var navLinks = Array.prototype.slice.call(document.querySelectorAll(".nav-link"));
+      var searchInput = document.getElementById("manual-search");
+      var searchCount = document.getElementById("search-count");
+      var sectionSelector = "[data-section]";
+      var slotPattern = /^\\s*\\{\\{[a-zA-Z0-9_]+\\}\\}\\s*$/;
+
+      function isEmptySlot(node) {
+        if (!node) return true;
+        var text = node.textContent.replace(/\\s+/g, " ").trim();
+        var html = node.innerHTML.replace(/\\s+/g, " ").trim();
+        return !text || slotPattern.test(text) || slotPattern.test(html);
+      }
+
+      function removeMissingSections() {
+        Array.prototype.slice.call(document.querySelectorAll(".manual-section")).forEach(function (section) {
+          var slot = section.querySelector(".slot-content");
+          if (isEmptySlot(slot)) {
+            var id = section.getAttribute("data-section");
+            section.remove();
+            var nav = document.querySelector('[data-nav-for="' + id + '"]');
+            if (nav && nav.parentElement) nav.parentElement.remove();
+          }
+        });
+      }
+
+      function enhanceTables() {
+        Array.prototype.slice.call(document.querySelectorAll(".section-body table")).forEach(function (table) {
+          if (!table.parentElement.classList.contains("table-scroll")) {
+            var wrap = document.createElement("div");
+            wrap.className = "table-scroll";
+            table.parentNode.insertBefore(wrap, table);
+            wrap.appendChild(table);
+          }
+
+          Array.prototype.slice.call(table.querySelectorAll("tbody tr")).forEach(function (row) {
+            Array.prototype.slice.call(row.cells).forEach(function (cell) {
+              var value = cell.textContent.trim().toLowerCase();
+              if (["active", "pending", "stub", "deprecated"].indexOf(value) !== -1) {
+                cell.innerHTML = '<span class="status ' + value + '">' + cell.textContent.trim() + "</span>";
+              }
+            });
+          });
+        });
+      }
+
+      function enhanceCodeBlocks() {
+        Array.prototype.slice.call(document.querySelectorAll("pre")).forEach(function (pre, index) {
+          if (pre.parentElement.classList.contains("code-shell")) return;
+          var shell = document.createElement("div");
+          shell.className = "code-shell";
+          var button = document.createElement("button");
+          button.className = "copy-button";
+          button.type = "button";
+          button.textContent = "Copy";
+          button.setAttribute("aria-label", "Copy code block " + (index + 1));
+          pre.parentNode.insertBefore(shell, pre);
+          shell.appendChild(button);
+          shell.appendChild(pre);
+          button.addEventListener("click", function () {
+            var text = pre.textContent;
+            var done = function () {
+              var old = button.textContent;
+              button.textContent = "Copied";
+              setTimeout(function () { button.textContent = old; }, 1400);
+            };
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(text).then(done, done);
+            } else {
+              done();
+            }
+          });
+        });
+      }
+
+      function setupCollapse() {
+        Array.prototype.slice.call(document.querySelectorAll(".manual-section")).forEach(function (section) {
+          var button = section.querySelector(".collapse-button");
+          var title = section.querySelector(".section-title");
+          var bodyNode = section.querySelector(".section-body");
+          if (!button || !bodyNode) return;
+          button.addEventListener("click", function () {
+            var collapsed = section.classList.toggle("collapsed");
+            button.setAttribute("aria-expanded", String(!collapsed));
+            button.setAttribute("aria-label", (collapsed ? "Expand " : "Collapse ") + title.textContent);
+          });
+        });
+      }
+
+      function closeDrawer() {
+        body.classList.remove("drawer-open");
+        if (drawerToggle) {
+          drawerToggle.setAttribute("aria-expanded", "false");
+          drawerToggle.setAttribute("aria-label", "Open navigation");
+        }
+      }
+
+      function setupDrawer() {
+        if (!drawerToggle) return;
+        drawerToggle.addEventListener("click", function () {
+          var open = body.classList.toggle("drawer-open");
+          drawerToggle.setAttribute("aria-expanded", String(open));
+          drawerToggle.setAttribute("aria-label", open ? "Close navigation" : "Open navigation");
+        });
+        if (drawerClose) drawerClose.addEventListener("click", closeDrawer);
+        navLinks.forEach(function (link) { link.addEventListener("click", closeDrawer); });
+        document.addEventListener("keydown", function (event) {
+          if (event.key === "Escape") closeDrawer();
+        });
+      }
+
+      function setupNav() {
+        navLinks = Array.prototype.slice.call(document.querySelectorAll(".nav-link"));
+        navLinks.forEach(function (link) {
+          link.addEventListener("click", function () {
+            navLinks.forEach(function (item) { item.classList.remove("active"); });
+            link.classList.add("active");
+          });
+        });
+      }
+
+      function setupScrollSpy() {
+        var sections = Array.prototype.slice.call(document.querySelectorAll(sectionSelector));
+        if (!sections.length) return;
+        var ticking = false;
+
+        function setActive(id) {
+          navLinks.forEach(function (link) {
+            link.classList.toggle("active", link.getAttribute("data-nav-for") === id);
+          });
+        }
+
+        function updateActive() {
+          var offset = window.matchMedia("(max-width: 767px)").matches ? 132 : 56;
+          var current = sections[0];
+          sections.forEach(function (section) {
+            var top = section.getBoundingClientRect().top;
+            if (top <= offset) current = section;
+          });
+          setActive(current.getAttribute("data-section"));
+          ticking = false;
+        }
+
+        window.addEventListener("scroll", function () {
+          if (ticking) return;
+          ticking = true;
+          window.requestAnimationFrame(updateActive);
+        }, { passive: true });
+
+        window.addEventListener("resize", updateActive);
+        updateActive();
+      }
+
+      function clearHighlights(container) {
+        Array.prototype.slice.call(container.querySelectorAll("mark.search-hit")).forEach(function (mark) {
+          mark.replaceWith(document.createTextNode(mark.textContent));
+        });
+        container.normalize();
+      }
+
+      function highlightTextNode(textNode, query) {
+        var source = textNode.nodeValue;
+        var lowerSource = source.toLowerCase();
+        var lowerQuery = query.toLowerCase();
+        var index = lowerSource.indexOf(lowerQuery);
+        if (index === -1) return 0;
+
+        var fragment = document.createDocumentFragment();
+        var cursor = 0;
+        var count = 0;
+        while (index !== -1) {
+          if (index > cursor) {
+            fragment.appendChild(document.createTextNode(source.slice(cursor, index)));
+          }
+          var mark = document.createElement("mark");
+          mark.className = "search-hit";
+          mark.textContent = source.slice(index, index + query.length);
+          fragment.appendChild(mark);
+          count += 1;
+          cursor = index + query.length;
+          index = lowerSource.indexOf(lowerQuery, cursor);
+        }
+        if (cursor < source.length) {
+          fragment.appendChild(document.createTextNode(source.slice(cursor)));
+        }
+        textNode.parentNode.replaceChild(fragment, textNode);
+        return count;
+      }
+
+      function highlightMatches(container, query) {
+        var walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT, {
+          acceptNode: function (node) {
+            if (!node.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
+            if (node.parentElement && ["SCRIPT", "STYLE", "MARK", "BUTTON"].indexOf(node.parentElement.tagName) !== -1) {
+              return NodeFilter.FILTER_REJECT;
+            }
+            return NodeFilter.FILTER_ACCEPT;
+          }
+        });
+        var nodes = [];
+        while (walker.nextNode()) nodes.push(walker.currentNode);
+        var count = 0;
+        nodes.forEach(function (textNode) {
+          count += highlightTextNode(textNode, query);
+        });
+        return count;
+      }
+
+      function setupSearch() {
+        if (!searchInput) return;
+        searchInput.addEventListener("input", function () {
+          var query = searchInput.value.trim();
+          var sections = Array.prototype.slice.call(document.querySelectorAll(".manual-section"));
+          body.classList.toggle("searching", Boolean(query));
+          sections.forEach(function (section) {
+            clearHighlights(section);
+            section.classList.remove("no-match");
+          });
+
+          if (!query) {
+            if (searchCount) searchCount.textContent = "";
+            return;
+          }
+
+          var matches = 0;
+          sections.forEach(function (section) {
+            var haystack = section.textContent.toLowerCase();
+            var matched = haystack.indexOf(query.toLowerCase()) !== -1;
+            section.classList.toggle("no-match", !matched);
+            if (matched) matches += highlightMatches(section, query);
+          });
+          if (searchCount) searchCount.textContent = matches + (matches === 1 ? " match" : " matches");
+        });
+      }
+
+      removeMissingSections();
+      enhanceTables();
+      enhanceCodeBlocks();
+      setupCollapse();
+      setupDrawer();
+      setupNav();
+      setupScrollSpy();
+      setupSearch();
+    })();
+  </script>
+</body>
+</html>
