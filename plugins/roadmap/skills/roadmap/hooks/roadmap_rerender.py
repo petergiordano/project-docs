@@ -61,4 +61,7 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        main()
+    except Exception:
+        sys.exit(0)  # Keep edits working even on malformed events or unreadable files.

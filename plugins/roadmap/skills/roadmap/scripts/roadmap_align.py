@@ -5,7 +5,7 @@ Warnings only: nothing here changes roadmap_drift's exit code.
 
 Fields read on any queue item or nicknamed phase (all optional, all ignored by the renderer):
   **Serves**: <principle>            a principle of VISION_AND_PRINCIPLES.md, by number ("3"),
-                                     by "3. Title", or by its title
+                                     by checked number and title ("3 · Title"), or by title
   **Try**: <one-minute step>         what the owner does to see it work
   **Owner tried**: YYYY-MM-DD — love|ok|meh
 
@@ -16,21 +16,25 @@ Warnings:
   WARN <item>: Owner tried is not "YYYY-MM-DD — love|ok|meh"
   WARN N of M non-bookkeeping commits since D match no roadmap item   (with --commits)
 
-The commit check labels each commit with a local Ollama model (default qwen3.8:27b-q8_0).
+Compare merged PRs to evidence, or count local work when GitHub is unavailable.
+The optional --commits check labels each commit with a local Ollama model.
 Its labels can be saved with --commit-labels for a hand check; a failed call is reported as
 unchecked, never as on-roadmap.
 """
 
 import json
+import os
 import re
 import subprocess
 import urllib.request
+from datetime import timedelta
 from pathlib import Path
 
 VISION = "VISION_AND_PRINCIPLES.md"
 TRIED = re.compile(r"^([0-9]{4}-[0-9]{2}-[0-9]{2})\s*(?:—|–|-{1,2})\s*(love|ok|meh)\s*$", re.I)
 OLLAMA = "http://localhost:11434/api/chat"
 BATCH = 15
+CHECKED_SERVES = re.compile(r"(\d+)\s*·\s*(.+)")
 
 # A commit is bookkeeping when every file it touches is one of these, or its subject says so.
 BOOKKEEPING_FILES = re.compile(
@@ -88,22 +92,105 @@ def item_warnings(items, root):
         # With no vision document there is no principle to serve, so a roadmap-only project hears nothing.
         if item.state != "done" and not serves and has_vision:
             warnings.append(("WARN", f"{item.nickname}: serves no principle"))
-        elif serves and known and not resolve_serves(serves, known):
-            warnings.append(("WARN", f'{item.nickname}: Serves "{serves}" names no principle in {VISION}'))
+        elif serves and has_vision:
+            checked = CHECKED_SERVES.fullmatch(serves)
+            if checked and checked[1] in known:
+                number, title = checked.groups()
+                if title != known[number]:
+                    warnings.append(("WARN", f'{item.nickname}: Serves {number} says "{title}", '
+                                             f'but principle {number} is now "{known[number]}"'))
+            elif checked or not resolve_serves(serves, known):
+                warnings.append(("WARN", f'{item.nickname}: Serves "{serves}" names no principle in {VISION}'))
     return warnings
 
 
 # ---------------------------------------------------------------- commits
 
+def github_repo(root):
+    """Prefer origin when a checkout has more than one GitHub remote."""
+    remotes = subprocess.run(["git", "-C", str(root), "remote", "-v"], capture_output=True, text=True)
+    if remotes.returncode:
+        raise ValueError(remotes.stderr.strip() or "could not list git remotes")
+    for line in sorted(remotes.stdout.splitlines(), key=lambda s: not s.startswith("origin\t")):
+        fields = line.split()
+        if len(fields) == 3 and fields[2] == "(fetch)":
+            match = re.fullmatch(r"(?:(?:https?|ssh|git)://)?(?:[^/@]+@)?github\.com[:/]"
+                                 r"([\w.-]+/[\w.-]+?)(?:\.git)?/?", fields[1], re.I)
+            if match:
+                return match[1]
+
+
+def merged_prs(repo, updated):
+    """Return None when gh is unavailable, unauthenticated or unable to list PRs."""
+    gh = os.environ.get("ROADMAP_DRIFT_GH", "gh")
+    limit = 100
+    while True:
+        try:
+            result = subprocess.run([gh, "pr", "list", "-R", repo, "--state", "merged",
+                                     "--search", f"merged:>{updated}", "--json", "number,title,mergedAt",
+                                     "--limit", str(limit)], capture_output=True, text=True, timeout=20)
+            if result.returncode:
+                return None
+            rows = json.loads(result.stdout)
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            return None
+        if not isinstance(rows, list) or not all(
+            isinstance(row, dict) and isinstance(row.get("number"), int)
+            and isinstance(row.get("title"), str) and isinstance(row.get("mergedAt"), str)
+            for row in rows
+        ):
+            return None
+        if len(rows) < limit:
+            return rows
+        limit *= 2
+
+
+def commit_signal(root, items, updated):
+    """Updated has day precision. Only later calendar days are unambiguously new."""
+    if not (root / ".git").exists():
+        return []
+    repo = github_repo(root)
+    prs = merged_prs(repo, updated) if repo else None
+    if prs is None:
+        start = updated + timedelta(days=1)
+        count = sum(not is_bookkeeping(c) for c in commits_since(root, f"{start}T00:00:00"))
+        if count:
+            return [("NOTE", f"roadmap: {count} commit{'s' if count != 1 else ''} "
+                             f"since the roadmap was updated on {updated}")]
+        return []
+
+    named = set()
+    for item in items:
+        for fact in item.done_when + item.started_when + item.moves_when:
+            kind, _, value = fact.partition(":")
+            match = re.fullmatch(r"([\w.-]+/[\w.-]+)#([0-9]+)", value.strip())
+            if kind.strip().lower() == "pr" and match and match[1].lower() == repo.lower():
+                named.add(int(match[2]))
+    findings = []
+    for row in prs:
+        merged = (row["mergedAt"] or "")[:10]
+        if merged > updated.isoformat() and row["number"] not in named:
+            title = " ".join(row["title"].splitlines())
+            findings.append(("WARN", f'roadmap: PR #{row["number"]} "{title}" merged {merged}, '
+                                     f"after the roadmap's update on {updated}, and no item names it"))
+    return findings
+
+
 def commits_since(root, since):
     log = subprocess.run(["git", "-C", str(root), "log", "--no-merges", f"--since={since}",
                           "--format=%x1e%h%x1f%as%x1f%s", "--name-only"], capture_output=True, text=True)
+    if log.returncode:
+        head = subprocess.run(["git", "-C", str(root), "rev-parse", "--verify", "--quiet", "HEAD"],
+                              capture_output=True)
+        if head.returncode == 1:  # initial branch has no commits yet
+            return []
+        raise ValueError(log.stderr.strip() or "could not read git history")
     commits = []
     for block in log.stdout.split("\x1e"):
         if not block.strip():
             continue
         head, *files = block.strip().splitlines()
-        sha, day, subject = head.split("\x1f")
+        sha, day, subject = head.split("\x1f", 2)
         commits.append({"sha": sha, "date": day, "subject": subject, "files": [f for f in files if f.strip()]})
     return commits
 

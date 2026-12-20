@@ -34,8 +34,10 @@ import os
 import re
 import subprocess
 import sys
+from contextlib import redirect_stderr
 from datetime import date
 from html.parser import HTMLParser
+from io import StringIO
 from pathlib import Path
 
 ROADMAP = Path(".planning/ROADMAP.md")
@@ -146,7 +148,7 @@ def resolve(path, root):
 
 
 def git(repo, *args):
-    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True)
+    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, timeout=5)
 
 
 def default_branch(repo):
@@ -196,12 +198,20 @@ def check_fact(fact, mode, root, offline):
         gh = os.environ.get("ROADMAP_DRIFT_GH", "gh")
         try:
             run = subprocess.run([gh, "pr", "view", match[2], "-R", match[1], "--json", "state,mergedAt"],
-                                 capture_output=True, text=True)
+                                 capture_output=True, text=True, timeout=20)
         except FileNotFoundError:
             return None, f"{value} not checked (no GitHub CLI `{gh}` on PATH)"
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            return None, f"{value} could not be read: {exc}"
         if run.returncode != 0:
-            return None, f"{value} could not be read: {run.stderr.strip()[:120]}"
-        state = json.loads(run.stdout).get("state", "")
+            reason = " ".join(run.stderr.split())[:120]
+            return None, f"{value} could not be read: {reason}"
+        try:
+            state = json.loads(run.stdout)["state"]
+        except (ValueError, KeyError, TypeError):
+            return None, f"{value} could not be read: missing PR state"
+        if state not in ("OPEN", "CLOSED", "MERGED"):
+            return None, f"{value} could not be read: unknown PR state"
         met = state == "MERGED" if mode == "done" else state in ("OPEN", "MERGED")
         return met, f"{value} is {state.lower()}"
     return None, f"unknown fact kind {kind!r}: {fact}"
@@ -229,7 +239,7 @@ def judge(item, root, offline):
         findings.append(("DRIFT", f"{item.nickname}: says done, but not done: {notes}"))
     elif item.state == "next" and proved_started:
         findings.append(("DRIFT", f"{item.nickname}: {said}, but started: {notes}"))
-    elif item.state == "now" and start_results and start_known and not any(start_known) \
+    elif item.state == "now" and start_results and len(start_known) == len(start_results) and not any(start_known) \
             and not proved_done:
         hint = " (write State: next until it starts)" if item.kind == "phase" else " (State: next until it starts)"
         findings.append(("DRIFT", f"{item.nickname}: {said}, but nothing started: {notes}{hint}"))
@@ -340,9 +350,8 @@ def _align_module():
     return module
 
 
-def run(root, kit, today, stale_days, offline, skip_page, commits=None):
-    text = (root / ROADMAP).read_text(encoding="utf-8")
-    updated, items = read_roadmap(text)
+def run(root, kit, today, stale_days, offline, skip_page, commits=None, parsed=None):
+    updated, items = parsed or read_roadmap((root / ROADMAP).read_text(encoding="utf-8"))
     findings = [] if skip_page else page_findings(root, kit)
     for item in items:
         item_findings = judge(item, root, offline)
@@ -354,11 +363,50 @@ def run(root, kit, today, stale_days, offline, skip_page, commits=None):
                                            f" with no fact to check; last checked {(today - last).days} days ago"))
     align = _align_module()
     findings += align.item_warnings(items, root)
+    if updated and not offline:
+        findings += align.commit_signal(root, items, updated)
     if commits:
         since = commits.get("since") or (updated.isoformat() if updated else None)
         if since:
             findings += align.commit_warnings(root, items, since, commits["model"], commits.get("save"))
     return findings
+
+
+def session_start(default_root):
+    """Only the installed kit may run automatically when a project opens."""
+    try:
+        event = json.loads(sys.stdin.read() or "{}")
+        root = Path(event.get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR") or default_root).resolve()
+        if not (root / ROADMAP).is_file():
+            return 0
+        os.environ["GIT_NO_LAZY_FETCH"] = "1"
+        kit = render_kit.find_kit(root)
+        parsed = read_roadmap((root / ROADMAP).read_text(encoding="utf-8"))
+        # The renderer can also warn on stderr. The hook has a one-line budget.
+        with redirect_stderr(StringIO()):
+            findings = run(root, kit, date.today(), 7, offline=True,
+                           skip_page=kit != render_kit.BUNDLED, parsed=parsed)
+        nicknames = sorted((i.nickname for i in parsed[1]), key=len, reverse=True)
+        names = {}
+        page = False
+        for label, message in findings:
+            if label in ("UNCHECKED", "WARN", "NOTE"):
+                continue  # advisory lines wait for "docs check"; the session line is for drift only
+            name = next((n for n in nicknames if message.startswith(n + ": ")), None)
+            if name:
+                names[name] = None
+            elif label == "PAGE":
+                page = True
+        if names:
+            noun = "item" if len(names) == 1 else "items"
+            possessive = "its" if len(names) == 1 else "their"
+            print(f"roadmap: {len(names)} {noun} out of step with {possessive} evidence "
+                  f'({", ".join(names)}). Say "docs check" for details.')
+        elif page:
+            print('roadmap: docs/roadmap.html is out of step with its source. Say "docs check" for details.')
+    except Exception:
+        return 0  # A bad event or broken project must never prevent a session from starting.
+    return 0
 
 
 def main(argv=None):
@@ -367,7 +415,8 @@ def main(argv=None):
     parser.add_argument("--kit", help="path to roadmap-page.py (default: the lookup in roadmap_render.py)")
     parser.add_argument("--today", help="date to judge staleness against (YYYY-MM-DD)")
     parser.add_argument("--stale-days", type=int, default=7)
-    parser.add_argument("--offline", action="store_true", help="skip pr facts")
+    parser.add_argument("--offline", action="store_true", help="skip PR facts and the remote commit check")
+    parser.add_argument("--hook", action="store_true", help="offline SessionStart summary from stdin JSON")
     parser.add_argument("--no-page", action="store_true", help="skip the page-vs-source check")
     parser.add_argument("--commits", action="store_true",
                         help="warn on commits that match no roadmap item (local model labels them)")
@@ -375,6 +424,8 @@ def main(argv=None):
     parser.add_argument("--model", default="qwen3.8:27b-q8_0", help="with --commits: the Ollama model")
     parser.add_argument("--commit-labels", help="with --commits: save the labels to this JSON file")
     args = parser.parse_args(argv)
+    if args.hook:
+        return session_start(args.root)
     root = Path(args.root).resolve()
     kit = render_kit.find_kit(root, args.kit) or (Path(args.kit).expanduser() if args.kit else None)
     try:
@@ -387,7 +438,7 @@ def main(argv=None):
         return 2
     for label, message in findings:
         print(f"{label} {message}")
-    blocking = [f for f in findings if f[0] not in ("UNCHECKED", "WARN")]
+    blocking = [f for f in findings if f[0] not in ("UNCHECKED", "WARN", "NOTE")]
     if not blocking:
         warns = sum(1 for f in findings if f[0] == "WARN")
         print("roadmap_drift: no drift" + (f" ({warns} warning{'s' if warns != 1 else ''})" if warns else ""))

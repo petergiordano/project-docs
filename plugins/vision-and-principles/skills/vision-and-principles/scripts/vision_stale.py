@@ -55,15 +55,12 @@ def main(argv=None):
     if args.hook:
         try:
             event = json.loads(sys.stdin.read() or "{}")
-        except ValueError:
-            event = {}
-        root = Path(event.get("cwd") or args.root).resolve()
-        try:
+            root = Path(event.get("cwd") or args.root).resolve()
             behind, line = status(root)
+            if behind:
+                print(" ".join(line.splitlines()))
         except Exception:
             return 0
-        if behind:
-            print(line)
         return 0
     behind, line = status(Path(args.root).resolve())
     print(line if behind is not None else f"vision_stale: {line}")

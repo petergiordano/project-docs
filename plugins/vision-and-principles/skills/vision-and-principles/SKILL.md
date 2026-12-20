@@ -1,9 +1,17 @@
 ---
 name: vision-and-principles
-description: Use this skill when the user runs /vision-and-principles or asks to create, update, or check a VISION_AND_PRINCIPLES.md for a repository. Also triggers on "write a vision and principles doc", "draft this project's principles", "set the north star for this repo", "harvest our ADRs into principles", "is our vision doc stale", "does this decision cross the vision", or similar requests. Harvests the repo's decision record into durable principles and refusals, interviews the user to confirm them, and writes VISION_AND_PRINCIPLES.md at the project root. Do not use for a read-only question about an existing principles doc (just read the file), for code-architecture principles such as SOLID, or for brand positioning or GTM messaging.
+description: Run the shared check for “docs check” or “are the docs in step?” Use this skill when the user runs /vision-and-principles or asks to create, update, or check a VISION_AND_PRINCIPLES.md for a repository. Also triggers on "write a vision and principles doc", "draft this project's principles", "set the north star for this repo", "harvest our ADRs into principles", "is our vision doc stale", "does this decision cross the vision", or similar requests. Harvests the repo's decision record into durable principles and refusals, interviews the user to confirm them, and writes VISION_AND_PRINCIPLES.md at the project root. Do not use for a read-only question about an existing principles doc (just read the file), for code-architecture principles such as SOLID, or for brand positioning or GTM messaging.
 ---
 
 Read the repository's decision record, lift recurring decisions into durable principles, interview the user to confirm each one, and write `VISION_AND_PRINCIPLES.md` at the project root.
+
+## Docs check
+
+For “docs check” or “are the docs in step?”, run
+`python3 "<SKILL_DIR>/scripts/docs_check.py" --root <project>` with this skill's directory
+in place of `<SKILL_DIR>`. Report the findings and summary, then stop without editing.
+Exit 1 means findings and 2 means a check failed. Codex has no plugin hooks, so run this
+at the start of a Codex session.
 
 ## The one rule for this skill
 

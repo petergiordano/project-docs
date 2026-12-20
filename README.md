@@ -94,6 +94,24 @@ Each skill shows you a draft and asks before it overwrites a document you alread
 three know about each other's files but need none of each other's code: with a vision in the
 repo, roadmap checks that each open slice names a principle; without one, it skips that check.
 
+## Keep the three in step
+
+Ask “docs check” or “are the docs in step?” in Claude Code or Codex. **Start each Codex
+session with this check** (for example, `$roadmap docs check`). Codex has no plugin hooks.
+From the directory containing a fresh clone, run the same check in a shell.
+
+```bash
+python3 project-docs/plugins/roadmap/skills/roadmap/scripts/docs_check.py --root <repo>
+```
+
+The check skips absent documents and names any document whose plugin is missing.
+Set `PROJECT_DOCS_HOME` to the clone, the directory containing the three skills, or the
+marketplace cache directory to choose another installation.
+
+Write `**Serves**: 3 · Offline first` to catch a renamed principle. A bare `3` still works,
+but it tells the check only which number to look for. The roadmap check also lists merged
+PRs missing from the roadmap, or counts local commits when GitHub is unavailable.
+
 ## What you need
 
 - **Python 3.9+** on your PATH as `python3`. The helper scripts use only the standard library.
@@ -114,9 +132,10 @@ repo, roadmap checks that each open slice names a principle; without one, it ski
 Each plugin registers only its own hooks, and each does nothing unless the file it serves
 exists and the skill made it:
 
-- **how-it-works:** at session start, refresh `USER-MANUAL.html` if a generated
+- **how-it-works:** at session start, flag changes to the repo's structure and refresh `USER-MANUAL.html` if a generated
   `HOW_IT_WORKS.md` is newer; after an edit to that file, re-render the manual.
-- **roadmap:** after an edit to `.planning/ROADMAP.md`, re-render `docs/roadmap.html`, but only
+- **roadmap:** at session start, summarize drift offline. After an edit to
+  `.planning/ROADMAP.md`, re-render `docs/roadmap.html`, but only
   if the kit rendered that page; a hand-made page is never overwritten.
 - **vision-and-principles:** at session start, print one line if `VISION_AND_PRINCIPLES.md` is
   behind the repo's decisions.

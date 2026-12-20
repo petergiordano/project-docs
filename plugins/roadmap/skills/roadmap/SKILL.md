@@ -1,6 +1,6 @@
 ---
 name: roadmap
-description: "Build, check and refresh a project's benefits roadmap page (docs/roadmap.html), generated from .planning/ROADMAP.md and never hand-edited. Check names every item whose page, status or evidence has drifted. Use for /roadmap, \"build a roadmap page\", \"roadmap check\", \"is the roadmap stale\", \"refresh the roadmap\", and at resume in any project that has docs/roadmap.html."
+description: "Run the shared check for “docs check” or “are the docs in step?” Build, check and refresh a project's benefits roadmap page (docs/roadmap.html), generated from .planning/ROADMAP.md and never hand-edited. Check names every item whose page, status or evidence has drifted. Use for /roadmap, \"build a roadmap page\", \"roadmap check\", \"is the roadmap stale\", \"refresh the roadmap\", and at resume in any project that has docs/roadmap.html."
 ---
 
 # roadmap
@@ -31,8 +31,16 @@ page from it, and checks both against reality.
     `UNVERIFIED` (not done, no evidence, last checked 7 or more days ago). `UNCHECKED` lines
     name evidence it could not read; they do not fail the run.
 
-Pick the mode from what the user asked. With no roadmap source yet, run **adopt**. Asked whether
+For “docs check”, follow the section below. For roadmap requests without a source, run **adopt**. Asked whether
 the page is current, run **check**. Otherwise, and at every resume, run **refresh**.
+
+## Docs check
+
+For “docs check” or “are the docs in step?”, run
+`python3 "<SKILL_DIR>/scripts/docs_check.py" --root <project>` with this skill's directory
+in place of `<SKILL_DIR>`. Report the findings and summary, then stop without editing.
+Exit 1 means findings and 2 means a check failed. Codex has no plugin hooks, so run this
+at the start of a Codex session.
 
 ## States
 
@@ -63,8 +71,9 @@ commit, a PR, a decision file) over a line in a state card, because cards get re
 
 Three more optional lines keep the roadmap near the vision and every slice in front of its owner:
 
-- `**Serves**: <principle>` names the principle of `VISION_AND_PRINCIPLES.md` the item serves,
-  by number (`3`) or title. Every open item gets one; done items may skip it.
+- `**Serves**: 3 · Offline first` names a principle from `VISION_AND_PRINCIPLES.md`. Copy
+  its number and exact title so the check catches a rename. A bare `3` checks only that
+  principle 3 exists. Older references by title still work.
 - `**Try**: <one-minute step>` says what the owner does to see the item work.
 - `**Owner tried**: YYYY-MM-DD — love|ok|meh` records the owner trying it. Write it only from the
   owner's own words; never infer it from a test run.
@@ -73,7 +82,11 @@ The check prints `WARN` lines for these and never fails on them: a done item wit
 line and no valid `Owner tried` line is "shipped, untried" (a done item with no `Try` line never is,
 so old phases are not backfilled; the kit's page from v1.45 marks the same items); an open item with no `Serves` line serves no
 principle; a `Serves` that names no principle in the vision; a malformed `Owner tried`.
-`roadmap_drift.py --commits` adds one more: the share of non-bookkeeping commits since the
+The check also flags a changed principle title. When the project has a GitHub remote and
+`gh` is available, it lists PRs merged after `Updated` that no item's `pr:` evidence names.
+Otherwise a `NOTE` counts local commits after that date, excluding bookkeeping.
+
+`roadmap_drift.py --commits` adds the share of non-bookkeeping commits since the
 roadmap's `Updated` date that match no roadmap item, labeled by a local model through
 [Ollama](https://ollama.com) (`--model`, default `qwen3.8:27b-q8_0`). It needs Ollama
 running; without it, skip `--commits`. Save the labels with `--commit-labels <file>` and
@@ -99,7 +112,8 @@ than filling the field yourself.
    the phases under `## Queued by you` (each with `**State**:` done, now or next), and one
    nicknamed phase per step on the trail. Keep the project's existing phase text; add fields,
    do not rewrite its plan. In a GSD repo, add the fields to GSD's own ROADMAP.md.
-3. **Add evidence** to every item that is not done (section above). Delegate the hunt for
+3. **Add evidence** to every open item. If the project has a vision, give each open item
+   a checked `Serves` line with the principle's number and title. Delegate the hunt for
    facts to a helper when it spans several repos; check each fact it returns by running the
    drift check, not by reading its report.
 4. **Render and check:** `roadmap_render.py --root .`, then `roadmap_drift.py --root .`. Fix
@@ -128,7 +142,9 @@ not edit anything in check mode.
    evidence lines, so the next check passes for a true reason. Write a new `**Moves when**:`
    for the step that is next. An item with no evidence you can find gets `**Checked**:` today
    only after you confirmed it from the repo or the person who owns it; otherwise leave it
-   flagged and say so. Set `**Updated**:` to today.
+   flagged and say so. Where a vision exists, verify which principle each open item serves
+   and write its number and title as `**Serves**: 3 · Offline first`. Resolve any mismatch
+   with the owner before replacing an old title. Set `**Updated**:` to today.
 3. Render, then run the check again. It must print no `PAGE`, `DRIFT` or `UNVERIFIED` line. A
    line you cannot clear goes to the owner as one sentence, not into the page.
 4. **Publish.** The project's commit rule wins over the kit's "commit the field before you
@@ -149,6 +165,9 @@ not edit anything in check mode.
 
 ## When to run
 
+- **At session start:** the Claude Code plugin runs `roadmap_drift.py --hook` offline.
+  It prints one line when the page or items need attention. Run “docs check” for details
+  and PR checks.
 - **At resume and before a save:** refresh, in any project with `docs/roadmap.html`.
 - **When an item finishes, is added or is reprioritized:** edit `.planning/ROADMAP.md`; the
   edit hook re-renders, and you republish.

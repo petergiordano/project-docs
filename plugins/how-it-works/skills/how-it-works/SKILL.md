@@ -1,9 +1,17 @@
 ---
 name: how-it-works
-description: Use this skill when the user runs /how-it-works or asks to generate a HOW_IT_WORKS.md for a repository. Also triggers on "explain how this project works", "generate a how-it-works doc", "create a project explainer", "document how this repo works", or similar requests. Scans the repo and produces a standardized project explainer document with structural fingerprinting, annotation preservation, and agent-maintained registry sections.
+description: Run the shared check for “docs check” or “are the docs in step?” Use this skill when the user runs /how-it-works or asks to generate a HOW_IT_WORKS.md for a repository. Also triggers on "explain how this project works", "generate a how-it-works doc", "create a project explainer", "document how this repo works", or similar requests. Scans the repo and produces a standardized project explainer document with structural fingerprinting, annotation preservation, and agent-maintained registry sections.
 ---
 
 Scan the repository, assemble the standard outline, generate accurate content at architecture altitude, embed a structural fingerprint, preserve any user annotations and agent-maintained sections, and write `HOW_IT_WORKS.md` at the project root.
+
+## Docs check
+
+For “docs check” or “are the docs in step?”, run
+`python3 "<SKILL_DIR>/scripts/docs_check.py" --root <project>` with this skill's directory
+in place of `<SKILL_DIR>`. Report the findings and summary, then stop without editing.
+Exit 1 means findings and 2 means a check failed. Codex has no plugin hooks, so run this
+at the start of a Codex session.
 
 ## Step 1 — Parse invocation flags
 
@@ -68,7 +76,7 @@ Build the fingerprint object from what you found in Step 3:
 
 | Field | How to compute |
 |-------|----------------|
-| `top_level_dirs` | All non-hidden directories at root, excluding: `node_modules`, `.git`, `__pycache__`, `.next`, `dist`, `build`, `.vercel` |
+| `top_level_dirs` | All non-hidden directories at root, excluding: `node_modules`, `.git`, `__pycache__`, `.next`, `dist`, `build`, `.vercel`. Skip `docs/` when it contains only `roadmap.html`. |
 | `config_files` | Names of config files found at root from the check list in Step 3 |
 | `entry_points` | From `package.json` `main` or `scripts.start`; `pyproject.toml` entry points; `src/index.*` / `src/main.*` / `app/page.*` / `main.go` / `src/lib.rs` if they exist |
 | `tech_stack` | Major frameworks found in dependencies: `next`, `react`, `vue`, `angular`, `svelte`, `fastapi`, `flask`, `django`, `express`, `hono`, `prisma`, `drizzle`, `tailwind`, `shadcn`, `zod`, `trpc` — list only what is actually present |

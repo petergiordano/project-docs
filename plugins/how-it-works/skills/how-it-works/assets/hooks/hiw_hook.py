@@ -7,11 +7,13 @@ variable carries the tool input (probe of 2026-12-19, Claude Code 2.1.353).
       *-SUMMARY.md written     -> tell the model to update Registry, Assumptions, Configurables
   python3 hiw_hook.py session-start  SessionStart
       USER-MANUAL.html missing or older than HOW_IT_WORKS.md -> re-render it
+      Fingerprint differs -> report the changes, even if the manual also refreshed
 
 Never blocks: every path exits 0. Text meant for the model goes out as
 hookSpecificOutput.additionalContext JSON (PostToolUse) or plain stdout (SessionStart).
 """
 
+import importlib.util
 import json
 import os
 import subprocess
@@ -19,13 +21,14 @@ import sys
 from pathlib import Path
 
 RENDER = Path(__file__).resolve().parent.parent / "manual-template" / "render.py"
+FINGERPRINT = Path(__file__).resolve().parents[2] / "scripts" / "hiw_fingerprint.py"
 
 
 def render(source):
     if not RENDER.is_file() or not source.is_file():
         return False
     run = subprocess.run([sys.executable, str(RENDER), "--", str(source)],
-                         capture_output=True, text=True)
+                         capture_output=True, text=True, timeout=10)
     return run.returncode == 0
 
 
@@ -56,10 +59,19 @@ def post_write(event):
 def session_start(event):
     root = Path(event.get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
     source, output = root / "HOW_IT_WORKS.md", root / "USER-MANUAL.html"
-    if generated(source) and (not output.exists() or source.stat().st_mtime > output.stat().st_mtime):
-        if render(source):
-            return "[HOW_IT_WORKS] USER-MANUAL.html refreshed."
-    return None
+    if not generated(source):
+        return None
+    stale = not output.exists() or source.stat().st_mtime > output.stat().st_mtime
+    refreshed = stale and render(source)
+    if FINGERPRINT.is_file():
+        spec = importlib.util.spec_from_file_location("hiw_fingerprint", FINGERPRINT)
+        fingerprint = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(fingerprint)
+        line = fingerprint.message(root)
+        if line:
+            return line
+    if refreshed:
+        return "[HOW_IT_WORKS] USER-MANUAL.html refreshed."
 
 
 def main():
@@ -81,4 +93,7 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        main()
+    except Exception:
+        sys.exit(0)  # A malformed event or unreadable file must never block the session.
