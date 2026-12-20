@@ -45,6 +45,7 @@ PAGE = Path("docs/roadmap.html")
 KIT_SCRIPT = Path("method/tools/roadmap-page.py")
 QUEUE = "Queued by you"
 STATES = ("done", "now", "next", "paused")
+LIMIT = 20_000  # Maximum commits to read per default branch.
 
 FIELD = re.compile(r"^[ \t]*\*\*([^*:\n]+)(?:\*\*:|:\*\*)[ \t]*(.*)$", re.M)
 PHASE_ID = r"[0-9]+(?:\.[0-9]+)*"
@@ -162,12 +163,12 @@ def default_branch(repo):
 
 
 class CommitChecks:
-    """Batch ref lookups and share branch names for one roadmap run."""
+    """Batch ref lookups and read each default branch's history once per run."""
 
-    def __init__(self, root, facts):
+    def __init__(self, root, facts, done=()):
         self.refs = {}
-        self.present = set()
-        self.branches = {}
+        self.shas = {}
+        self.histories = {}
         grouped = {}
         for fact in facts:
             kind, _, value = fact.partition(":")
@@ -184,27 +185,48 @@ class CommitChecks:
                     key = repo
                 self.refs[fact] = (repo, key, ref)
                 grouped.setdefault(key, {})[ref] = None
+        # Read a branch's history only where it replaces two or more merge-base calls.
+        needs = {}
+        for fact in done:
+            if fact in self.refs:
+                needs[self.refs[fact][1]] = needs.get(self.refs[fact][1], 0) + 1
+        self.walk = {key for key, count in needs.items() if count > 1}
 
         for key, refs in grouped.items():
             queries = "".join(f"{ref}^{{commit}}\n" for ref in refs)
             result = git(key, "cat-file", "--batch-check", stdin=queries)
             # Git replies in input order, including one "missing" line per failed peel.
             for ref, line in zip(refs, result.stdout.splitlines()):
-                if re.fullmatch(r"[0-9a-f]+ commit [0-9]+", line):
-                    self.present.add((key, ref))
+                if match := re.fullmatch(r"([0-9a-f]+) commit [0-9]+", line):
+                    self.shas[key, ref] = match[1]
+
+    def history(self, key):
+        if key not in self.histories:
+            branch = default_branch(key)
+            result = git(key, "rev-list", f"--max-count={LIMIT}", branch)
+            # Discard partial output on failure. A full batch cannot prove absence.
+            lines = result.stdout.splitlines() if result.returncode == 0 else []
+            complete = result.returncode == 0 and len(lines) < LIMIT
+            self.histories[key] = branch, set(lines), complete
+        return self.histories[key]
 
     def check(self, fact, mode):
         if fact not in self.refs:
             return None, f"commit fact needs 'repo@ref': {fact}"
         repo, key, ref = self.refs[fact]
-        if (key, ref) not in self.present:
+        sha = self.shas.get((key, ref))
+        if sha is None:
             return False, f"{ref} is not in {repo}"
         if mode == "started":
             return True, f"{ref} exists in {repo}"
-        if key not in self.branches:
-            self.branches[key] = default_branch(key)
-        branch = self.branches[key]
-        merged = git(key, "merge-base", "--is-ancestor", ref, branch).returncode == 0
+        if key not in self.walk:
+            branch = self.histories.setdefault(key, (default_branch(key), set(), False))[0]
+            merged = git(key, "merge-base", "--is-ancestor", ref, branch).returncode == 0
+            return merged, f"{ref} {'is' if merged else 'is not'} on {branch} in {repo}"
+        branch, commits, complete = self.history(key)
+        merged = sha in commits
+        if not merged and not complete:
+            merged = git(key, "merge-base", "--is-ancestor", ref, branch).returncode == 0
         return merged, f"{ref} {'is' if merged else 'is not'} on {branch} in {repo}"
 
 
@@ -392,8 +414,9 @@ def _align_module():
 def run(root, kit, today, stale_days, offline, skip_page, commits=None, parsed=None):
     updated, items = parsed or read_roadmap((root / ROADMAP).read_text(encoding="utf-8"))
     findings = [] if skip_page else page_findings(root, kit)
-    checks = CommitChecks(root, (fact for item in items
-                                 for fact in item.done_when + item.started_when + item.moves_when))
+    checks = CommitChecks(root, [fact for item in items
+                                 for fact in item.done_when + item.started_when + item.moves_when],
+                          done=[fact for item in items for fact in item.done_when])
     for item in items:
         item_findings = judge(item, root, offline, checks)
         findings += item_findings
